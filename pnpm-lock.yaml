@@ -3,13 +3,6 @@ lockfileVersion: '9.0'
 settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
-  onlyBuiltDependencies:
-    - '@swc/core'
-    - esbuild
-    - ffmpeg-static
-    - msw
-    - unrs-resolver
-    - yt-dlp-exec
 
 catalogs:
   default:
