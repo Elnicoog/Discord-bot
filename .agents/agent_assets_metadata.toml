@@ -1,0 +1,14 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "5qO4CoMoDqdZvpORieGAf"
+uri = "file://downloads/felinoarmy-bot.zip"
+type = "unspecified"
+title = "Código completo del bot FelinoArmy"
+
+[[outputs]]
+id = "kp_K5rJqK81J62cOGwDpU"
+uri = "file://downloads/felinoarmy-bot-wispbyte.zip"
+type = "unspecified"
+title = "Bot FelinoArmy - Paquete standalone para Wispbyte"

@@ -15,6 +15,7 @@ import playdl from "play-dl";
 import { existsSync } from "fs";
 import { chmod, writeFile, mkdir } from "fs/promises";
 import path from "path";
+import os from "os";
 import type { Guild } from "discord.js";
 import { logger } from "../lib/logger.js";
 
@@ -40,7 +41,10 @@ interface GuildPlayer {
 const players = new Map<string, GuildPlayer>();
 
 // ─── yt-dlp binario ───────────────────────────────────────────────────────────
-const YTDLP_PATH = "/home/runner/.local/bin/yt-dlp";
+// Ruta portable: funciona tanto en Replit como en otros hosts (Wispbyte, etc.)
+const YTDLP_DIR =
+  process.env["YTDLP_DIR"] || path.join(os.tmpdir(), "felinoarmy-bin");
+const YTDLP_PATH = path.join(YTDLP_DIR, "yt-dlp");
 let ytdlp: ReturnType<typeof createYtdlp> | null = null;
 
 async function getYtdlp() {

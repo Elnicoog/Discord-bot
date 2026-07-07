@@ -1,0 +1,95 @@
+[16:07:30]Server marked as offline
+[16:07:41][Wispbyte]: Checking server disk space usage, this could take a few seconds...
+[16:07:41][Wispbyte]: Updating process configuration files...
+[16:07:41][Wispbyte]: Ensuring file permissions are set correctly, this could take a few seconds...
+[16:07:41]Server marked as starting
+ __        ___           _           _       
+ \ \      / (_)___ _ __ | |__  _   _| |_ ___ 
+  \ \ /\ / /| / __| '_ \| '_ \| | | | __/ _ \
+   \ V  V / | \__ \ |_) | |_) | |_| | ||  __/
+    \_/\_/  |_|___/ .__/|_.__/ \__, |\__\___|
+                  |_|          |___/         
+Your server is currently starting! Enjoy using Wispbyte
+[16:07:44]v19.9.0
+[16:07:44]Server marked as running
+[16:07:44]:/home/container$ if [[ -d .git ]] && [[ ${AUTO_UPDATE} == "1" ]]; then git pull; fi; if [[ ! -z ${NODE_PACKAGES} ]]; then /usr/local/bin/npm install ${NODE_PACKAGES}; fi; if [[ ! -z ${UNNODE_PACKAGES} ]]; then /usr/local/bin/npm uninstall ${UNNODE_PACKAGES}; fi; if [ -f /home/container/package.json ]; then /usr/local/bin/npm install; fi; /usr/local/bin/node /home/container/${JS_FILE}
+[16:07:44]node:internal/modules/cjs/loader:1093
+[16:07:44]throw err;
+[16:07:44]^
+[16:07:44]Error: Cannot find module '/home/container/index.js'
+[16:07:44] at Module._resolveFilename (node:internal/modules/cjs/loader:1090:15)
+[16:07:44] at Module._load (node:internal/modules/cjs/loader:934:27)
+[16:07:44] at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:83:12)
+[16:07:44] at node:internal/main/run_main_module:23:47 {
+[16:07:44]code: 'MODULE_NOT_FOUND',
+[16:07:44]requireStack: []
+[16:07:44]}
+[16:07:44]Node.js v19.9.0
+[16:07:44]Server marked as offline
+[16:07:45][Wispbyte]: ---------- Detected server process in a crashed state! ----------
+[16:07:45][Wispbyte]: Exit code: 1
+[16:07:45][Wispbyte]: Out of memory: false
+[16:07:45][Wispbyte]: Checking server disk space usage, this could take a few seconds...
+[16:07:45][Wispbyte]: Updating process configuration files...
+[16:07:45][Wispbyte]: Ensuring file permissions are set correctly, this could take a few seconds...
+[16:07:45]Server marked as starting
+ __        ___           _           _       
+ \ \      / (_)___ _ __ | |__  _   _| |_ ___ 
+  \ \ /\ / /| / __| '_ \| '_ \| | | | __/ _ \
+   \ V  V / | \__ \ |_) | |_) | |_| | ||  __/
+    \_/\_/  |_|___/ .__/|_.__/ \__, |\__\___|
+                  |_|          |___/         
+Your server is currently starting! Enjoy using Wispbyte
+[16:07:49]v19.9.0
+[16:07:49]Server marked as running
+[16:07:49]:/home/container$ if [[ -d .git ]] && [[ ${AUTO_UPDATE} == "1" ]]; then git pull; fi; if [[ ! -z ${NODE_PACKAGES} ]]; then /usr/local/bin/npm install ${NODE_PACKAGES}; fi; if [[ ! -z ${UNNODE_PACKAGES} ]]; then /usr/local/bin/npm uninstall ${UNNODE_PACKAGES}; fi; if [ -f /home/container/package.json ]; then /usr/local/bin/npm install; fi; /usr/local/bin/node /home/container/${JS_FILE}
+[16:07:49]node:internal/modules/cjs/loader:1093
+[16:07:49]throw err;
+[16:07:49]^
+[16:07:49]Error: Cannot find module '/home/container/index.js'
+[16:07:49] at Module._resolveFilename (node:internal/modules/cjs/loader:1090:15)
+[16:07:49] at Module._load (node:internal/modules/cjs/loader:934:27)
+[16:07:49] at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:83:12)
+[16:07:49] at node:internal/main/run_main_module:23:47 {
+[16:07:49]code: 'MODULE_NOT_FOUND',
+[16:07:49]requireStack: []
+[16:07:49]}
+[16:07:49]Node.js v19.9.0
+[16:07:50]Servidor marcado como fuera de línea
+[16:07:51][Wispbyte]: ---------- Detected server process in a crashed state! ----------
+[16:07:51][Wispbyte]: Exit code: 1
+[16:07:51][Wispbyte]: Out of memory: false
+[16:07:51][Wispbyte]: Aborting automatic restart, last crash occurred less than 60 seconds ago.
+[16:08:34][Wispbyte]: Checking server disk space usage, this could take a few seconds...
+[16:08:34][Wispbyte]: Updating process configuration files...
+[16:08:34][Wispbyte]: Ensuring file permissions are set correctly, this could take a few seconds...
+[16:08:34]Server marked as starting
+ __        ___           _           _       
+ \ \      / (_)___ _ __ | |__  _   _| |_ ___ 
+  \ \ /\ / /| / __| '_ \| '_ \| | | | __/ _ \
+   \ V  V / | \__ \ |_) | |_) | |_| | ||  __/
+    \_/\_/  |_|___/ .__/|_.__/ \__, |\__\___|
+                  |_|          |___/         
+Your server is currently starting! Enjoy using Wispbyte
+[16:08:35][Wispbyte] : Docker image pulled successfully
+[16:08:36]v19.9.0
+[16:08:36]Server marked as running
+[16:08:36]:/home/container$ if [[ -d .git ]] && [[ ${AUTO_UPDATE} == "1" ]]; then git pull; fi; if [[ ! -z ${NODE_PACKAGES} ]]; then /usr/local/bin/npm install ${NODE_PACKAGES}; fi; if [[ ! -z ${UNNODE_PACKAGES} ]]; then /usr/local/bin/npm uninstall ${UNNODE_PACKAGES}; fi; if [ -f /home/container/package.json ]; then /usr/local/bin/npm install; fi; /usr/local/bin/node /home/container/${JS_FILE}
+[16:08:37]/home/container/archive-2026-07-02T225411+0300.tar.gz:1
+[16:08:37]�
+[16:08:37]^
+[16:08:37]SyntaxError: Invalid or unexpected token
+[16:08:37] at internalCompileFunction (node:internal/vm:73:18)
+[16:08:37] at wrapSafe (node:internal/modules/cjs/loader:1195:20)
+[16:08:37] at Module._compile (node:internal/modules/cjs/loader:1239:27)
+[16:08:37] at Module._extensions..js (node:internal/modules/cjs/loader:1329:10)
+[16:08:37] at Module.load (node:internal/modules/cjs/loader:1133:32)
+[16:08:37] at Module._load (node:internal/modules/cjs/loader:972:12)
+[16:08:37] at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:83:12)
+[16:08:37] at node:internal/main/run_main_module:23:47
+[16:08:37]Node.js v19.9.0
+[16:08:37]Server marked as offline
+[16:08:38][Wispbyte]: ---------- Detected server process in a crashed state! ----------
+[16:08:38][Wispbyte]: Exit code: 1
+[16:08:38][Wispbyte]: Out of memory: false
+[16:08:38][Wispbyte]: Aborting automatic restart, last crash occurred less than 60 seconds ago.
