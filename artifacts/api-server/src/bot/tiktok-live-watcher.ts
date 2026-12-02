@@ -1,18 +1,43 @@
-import { Client, EmbedBuilder, TextChannel } from "discord.js";
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  Client,
+  EmbedBuilder,
+  Message,
+  TextChannel,
+} from "discord.js";
 import { db } from "@workspace/db";
 import { botSettingsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 
 const USERNAME = "sonfelino";
+const DISPLAY_NAME = "Son felino";
+const PROFILE_URL = `https://www.tiktok.com/@${USERNAME}`;
+const LIVE_URL = `${PROFILE_URL}/live`;
 const LIVE_CHANNEL_NAME = "trasmisiones";
-const CHECK_INTERVAL_MS = 60 * 1000; // cada 1 minuto
+const IDLE_INTERVAL_MS = 60 * 1000; // sin live: revisa cada 1 minuto
+const LIVE_INTERVAL_MS = 30 * 1000; // en live: actualiza cada 30 segundos
+const MISSES_TO_END = 2; // lecturas seguidas "sin live" antes de dar el live por terminado
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+const LIVE_CONTENT = `@everyone 🔴 ${DISPLAY_NAME} está transmitiendo por TikTok`;
+const ENDED_CONTENT = `⚫ ${DISPLAY_NAME} terminó su transmisión en TikTok`;
 
 // Claves en botSettingsTable
-const KEY_MSG_ID      = "tiktok_live_sonfelino_msg_id";
-const KEY_CHANNEL_ID  = "tiktok_live_sonfelino_channel_id";
-const KEY_GUILD_ID    = "tiktok_live_sonfelino_guild_id";
-const KEY_IS_LIVE     = "tiktok_live_sonfelino_active";
+const KEY_MSG_ID     = "tiktok_live_sonfelino_msg_id";
+const KEY_CHANNEL_ID = "tiktok_live_sonfelino_channel_id";
+const KEY_GUILD_ID   = "tiktok_live_sonfelino_guild_id";
+const KEY_IS_LIVE    = "tiktok_live_sonfelino_active";
+const KEY_PEAK       = "tiktok_live_sonfelino_peak";
+const KEY_TOTAL      = "tiktok_live_sonfelino_total";
+
+// Nombres de campo con los que TikTok suele devolver las cifras de la sala.
+// La respuesta no está documentada, así que se buscan varios nombres posibles.
+const CURRENT_KEYS = ["userCount", "user_count", "viewerCount", "viewer_count"];
+const TOTAL_KEYS = ["totalUser", "total_user", "enterCount", "enter_count", "totalViewers"];
 
 // ─── DB helpers ───────────────────────────────────────────────────────────────
 async function getSetting(key: string): Promise<string | null> {
@@ -29,21 +54,75 @@ async function deleteSetting(key: string): Promise<void> {
   await db.delete(botSettingsTable).where(eq(botSettingsTable.key, key));
 }
 
+function parseStoredNumber(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 // ─── Scraping TikTok ──────────────────────────────────────────────────────────
+interface ViewerStats {
+  current?: number;
+  total?: number;
+}
+
 interface TikTokLiveInfo {
+  /** false si no se pudo leer TikTok (error de red, bloqueo, HTML distinto). */
+  ok: boolean;
   isLive: boolean;
   avatarUrl?: string;
-  nickname?: string;
-  viewerCount?: number;
   roomId?: string;
+  viewers?: ViewerStats;
+}
+
+let warnedNoViewers = false;
+
+function findNumber(obj: unknown, keys: string[], depth = 0): number | undefined {
+  if (depth > 6 || obj === null || typeof obj !== "object") return undefined;
+  const rec = obj as Record<string, unknown>;
+  for (const key of keys) {
+    const v = rec[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && /^\d+$/.test(v)) return Number(v);
+  }
+  for (const value of Object.values(rec)) {
+    const found = findNumber(value, keys, depth + 1);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+async function fetchViewerStats(roomId: string): Promise<ViewerStats | undefined> {
+  try {
+    const res = await fetch(
+      `https://www.tiktok.com/api/live/detail/?aid=1988&roomID=${roomId}`,
+      { headers: { "User-Agent": USER_AGENT } },
+    );
+    if (!res.ok) return undefined;
+
+    const json: unknown = await res.json();
+    const current = findNumber(json, CURRENT_KEYS);
+    const total = findNumber(json, TOTAL_KEYS);
+
+    if (current === undefined && total === undefined && !warnedNoViewers) {
+      warnedNoViewers = true;
+      logger.warn(
+        { topKeys: json !== null && typeof json === "object" ? Object.keys(json as object) : [] },
+        "TikTok Live: la respuesta no trae cifras de espectadores",
+      );
+    }
+
+    return { current, total };
+  } catch {
+    return undefined;
+  }
 }
 
 async function fetchTikTokLiveInfo(): Promise<TikTokLiveInfo> {
   try {
-    const res = await fetch(`https://www.tiktok.com/@${USERNAME}`, {
+    const res = await fetch(PROFILE_URL, {
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": USER_AGENT,
         Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
         "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
         "Cache-Control": "no-cache",
@@ -53,7 +132,7 @@ async function fetchTikTokLiveInfo(): Promise<TikTokLiveInfo> {
 
     if (!res.ok) {
       logger.warn({ status: res.status }, "TikTok Live: respuesta con error");
-      return { isLive: false };
+      return { ok: false, isLive: false };
     }
 
     const html = await res.text();
@@ -64,7 +143,7 @@ async function fetchTikTokLiveInfo(): Promise<TikTokLiveInfo> {
     );
     if (!jsonMatch?.[1]) {
       logger.warn("TikTok Live: no se encontró JSON de rehydration");
-      return { isLive: false };
+      return { ok: false, isLive: false };
     }
 
     const data = JSON.parse(jsonMatch[1]) as Record<string, any>;
@@ -75,8 +154,7 @@ async function fetchTikTokLiveInfo(): Promise<TikTokLiveInfo> {
       data?.["__DEFAULT_SCOPE__"]?.["webapp.user-detail"] ??
       null;
 
-    const user  = userDetail?.user  ?? userDetail?.User ?? null;
-    const stats = userDetail?.stats ?? null;
+    const user = userDetail?.user ?? userDetail?.User ?? null;
 
     // Indicadores de live en distintas estructuras posibles
     const roomId: string | undefined =
@@ -97,194 +175,259 @@ async function fetchTikTokLiveInfo(): Promise<TikTokLiveInfo> {
 
     const isLive = isLiveByRoom || isLiveFlag;
 
-    // Avatar y nickname
     const avatarUrl: string | undefined =
       user?.avatarLarger ??
       user?.avatarMedium ??
       user?.avatar ??
       undefined;
 
-    const nickname: string | undefined = user?.nickname ?? user?.Nickname ?? undefined;
-
-    // Intentar leer el viewer count desde el live page si está en live
-    let viewerCount: number | undefined;
+    // Espectadores actuales y totales (solo mientras hay live)
+    let viewers: ViewerStats | undefined;
     if (isLive && roomId) {
-      viewerCount = await fetchViewerCount(roomId);
+      viewers = await fetchViewerStats(roomId);
     }
 
-    return { isLive, avatarUrl, nickname, viewerCount, roomId };
+    return { ok: true, isLive, avatarUrl, roomId, viewers };
   } catch (err) {
     logger.error({ err }, "TikTok Live: error en fetch de perfil");
-    return { isLive: false };
+    return { ok: false, isLive: false };
   }
 }
 
-async function fetchViewerCount(roomId: string): Promise<number | undefined> {
-  try {
-    // TikTok API pública para datos de sala
-    const res = await fetch(
-      `https://www.tiktok.com/api/live/detail/?aid=1988&roomID=${roomId}`,
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        },
-      },
-    );
-    if (!res.ok) return undefined;
-    const json = (await res.json()) as Record<string, any>;
-    const count =
-      json?.liveRoomUserInfo?.total_user_desp ??
-      json?.data?.liveRoom?.viewerCount ??
-      json?.liveRoom?.viewerCount ??
-      undefined;
-    return typeof count === "number" ? count : undefined;
-  } catch {
-    return undefined;
-  }
+// ─── Embed y botón ────────────────────────────────────────────────────────────
+interface LiveStats {
+  peak?: number;
+  total?: number;
 }
 
-// ─── Embeds ───────────────────────────────────────────────────────────────────
-function buildLiveEmbed(info: TikTokLiveInfo) {
-  const name = info.nickname ?? `@${USERNAME}`;
+function formatViewers(value: number | undefined): string {
+  return value !== undefined ? `${value.toLocaleString("es-ES")} 👥` : "—";
+}
+
+function buildEmbed(state: "live" | "ended", avatarUrl: string | undefined, stats: LiveStats) {
+  const live = state === "live";
+
   const embed = new EmbedBuilder()
-    .setColor(0xfe2c55) // TikTok red
-    .setTitle(`🔴 ${name} está en LIVE`)
-    .setURL(`https://www.tiktok.com/@${USERNAME}/live`)
-    .setDescription(
-      `**Son Felino está en live** 🎮\n\n` +
-      `📺 **[Únete al live aquí](https://www.tiktok.com/@${USERNAME}/live)**`,
+    .setColor(live ? 0xfe2c55 : 0x888888) // rojo TikTok / gris
+    .setTitle(
+      live
+        ? `🔴 Transmisión de ${DISPLAY_NAME} en vivo`
+        : `Transmisión de ${DISPLAY_NAME} finalizada`,
+    )
+    .setDescription(live ? "La transmisión está en vivo ahora mismo." : "La transmisión ha terminado.")
+    .addFields(
+      { name: "Streamer", value: USERNAME, inline: true },
+      { name: "Espectadores máximos", value: formatViewers(stats.peak), inline: true },
+      { name: "Plataforma", value: "TikTok", inline: true },
+      { name: "Espectadores totales", value: formatViewers(stats.total), inline: true },
     )
     .setTimestamp()
     .setFooter({ text: "TikTok Live • FelinoArmy Bot" });
 
-  if (info.avatarUrl) embed.setThumbnail(info.avatarUrl);
+  if (avatarUrl) embed.setThumbnail(avatarUrl);
 
   return embed;
 }
 
-function buildEndedEmbed(info: TikTokLiveInfo, startedAt: Date) {
-  const name = info.nickname ?? `@${USERNAME}`;
-  const duration = Math.round((Date.now() - startedAt.getTime()) / 60_000);
-  const embed = new EmbedBuilder()
-    .setColor(0x888888)
-    .setTitle(`⚫ ${name} — Live terminado`)
-    .setDescription(
-      `El live de Son Felino ha terminado.\n\n` +
-      `⏱️ **Duración:** aprox. ${duration} minuto${duration !== 1 ? "s" : ""}\n` +
-      (info.viewerCount != null
-        ? `👀 **Visitas:** ${info.viewerCount.toLocaleString("es-ES")}\n`
-        : "") +
-      `\n📺 [Ir al live](https://www.tiktok.com/@${USERNAME}/live)`,
-    )
-    .setTimestamp()
-    .setFooter({ text: "TikTok Live • FelinoArmy Bot" });
+/** Botón "Ver en TikTok": al live si está transmitiendo, al perfil si ya terminó. */
+function buildButtonRow(live: boolean) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setStyle(ButtonStyle.Link)
+      .setLabel("Ver en TikTok")
+      .setURL(live ? LIVE_URL : PROFILE_URL),
+  );
+}
 
-  if (info.avatarUrl) embed.setThumbnail(info.avatarUrl);
+async function fetchTrackedMessage(client: Client): Promise<Message | null> {
+  const [msgId, channelId, guildId] = await Promise.all([
+    getSetting(KEY_MSG_ID),
+    getSetting(KEY_CHANNEL_ID),
+    getSetting(KEY_GUILD_ID),
+  ]);
+  if (!msgId || !channelId || !guildId) return null;
 
-  return embed;
+  const channel = client.guilds.cache.get(guildId)?.channels.cache.get(channelId) as
+    | TextChannel
+    | undefined;
+  if (!channel) return null;
+
+  return channel.messages.fetch(msgId).catch(() => null);
 }
 
 // ─── Monitor principal ────────────────────────────────────────────────────────
 export function startTiktokLiveWatcher(client: Client): void {
   logger.info({ username: USERNAME }, "Monitor de TikTok Live iniciado");
 
-  let liveStartedAt: Date | null = null;
+  let stats: LiveStats = {};
   let lastAvatar: string | undefined;
-  let lastNickname: string | undefined;
+  let lastRendered = "";
+  let misses = 0;
+  let isLiveNow = false;
+
+  const renderKey = () => `${stats.peak ?? "-"}|${stats.total ?? "-"}`;
+
+  /** Actualiza máximo y total con la lectura nueva. Devuelve true si algo cambió. */
+  const applyViewers = (viewers: ViewerStats | undefined): boolean => {
+    if (!viewers) return false;
+    let changed = false;
+
+    if (viewers.current !== undefined && viewers.current > (stats.peak ?? -1)) {
+      stats.peak = viewers.current;
+      changed = true;
+    }
+    // El total acumulado solo puede subir
+    if (viewers.total !== undefined && viewers.total > (stats.total ?? -1)) {
+      stats.total = viewers.total;
+      changed = true;
+    }
+    return changed;
+  };
+
+  const persistStats = async () => {
+    if (stats.peak !== undefined) await setSetting(KEY_PEAK, String(stats.peak));
+    if (stats.total !== undefined) await setSetting(KEY_TOTAL, String(stats.total));
+  };
+
+  const loadStats = async () => {
+    const [peak, total] = await Promise.all([getSetting(KEY_PEAK), getSetting(KEY_TOTAL)]);
+    stats = { peak: parseStoredNumber(peak), total: parseStoredNumber(total) };
+  };
+
+  const announceLive = async () => {
+    for (const [, guild] of client.guilds.cache) {
+      const channel = guild.channels.cache.find(
+        (c) => c.isTextBased() && (c.name === LIVE_CHANNEL_NAME || c.name.includes(LIVE_CHANNEL_NAME)),
+      ) as TextChannel | undefined;
+
+      if (!channel) {
+        logger.warn({ guild: guild.name }, "TikTok Live: canal de trasmisiones no encontrado");
+        continue;
+      }
+
+      try {
+        const msg = await channel.send({
+          content: LIVE_CONTENT,
+          embeds: [buildEmbed("live", lastAvatar, stats)],
+          components: [buildButtonRow(true)],
+        });
+
+        // Guardar referencia del mensaje para actualizarlo durante el live
+        await setSetting(KEY_MSG_ID, msg.id);
+        await setSetting(KEY_CHANNEL_ID, channel.id);
+        await setSetting(KEY_GUILD_ID, guild.id);
+
+        logger.info({ guild: guild.name, msgId: msg.id }, "TikTok Live: anuncio enviado");
+      } catch (err) {
+        logger.error({ err, guild: guild.name }, "TikTok Live: error al enviar anuncio");
+      }
+    }
+    lastRendered = renderKey();
+  };
+
+  const refreshLiveMessage = async () => {
+    const msg = await fetchTrackedMessage(client);
+    if (!msg) return;
+
+    try {
+      await msg.edit({
+        embeds: [buildEmbed("live", lastAvatar, stats)],
+        components: [buildButtonRow(true)],
+      });
+      lastRendered = renderKey();
+    } catch (err) {
+      logger.error({ err }, "TikTok Live: error al actualizar el anuncio");
+    }
+  };
+
+  const finishLive = async () => {
+    await setSetting(KEY_IS_LIVE, "false");
+
+    const msg = await fetchTrackedMessage(client);
+    if (msg) {
+      try {
+        await msg.edit({
+          content: ENDED_CONTENT,
+          embeds: [buildEmbed("ended", lastAvatar, stats)],
+          components: [buildButtonRow(false)],
+        });
+        logger.info({ msgId: msg.id }, "TikTok Live: mensaje de fin editado");
+      } catch (err) {
+        logger.error({ err }, "TikTok Live: error al editar mensaje de fin");
+      }
+    }
+
+    // Limpiar estado
+    await Promise.all([
+      deleteSetting(KEY_MSG_ID),
+      deleteSetting(KEY_CHANNEL_ID),
+      deleteSetting(KEY_GUILD_ID),
+      deleteSetting(KEY_PEAK),
+      deleteSetting(KEY_TOTAL),
+    ]);
+    stats = {};
+    lastRendered = "";
+  };
 
   const check = async () => {
     const info = await fetchTikTokLiveInfo();
 
-    // Actualizar datos de perfil si los tenemos
+    // Si no se pudo leer TikTok no se cambia nada: evita falsos "terminó" y avisos repetidos
+    if (!info.ok) return;
+
     if (info.avatarUrl) lastAvatar = info.avatarUrl;
-    if (info.nickname) lastNickname = info.nickname;
 
     const wasLive = (await getSetting(KEY_IS_LIVE)) === "true";
+    isLiveNow = info.isLive || wasLive;
 
-    if (info.isLive && !wasLive) {
-      // ── Recién empezó el live ──
-      liveStartedAt = new Date();
-      logger.info({ username: USERNAME }, "TikTok: detectado inicio de live");
+    if (info.isLive) {
+      misses = 0;
 
-      await setSetting(KEY_IS_LIVE, "true");
+      if (!wasLive) {
+        // ── Recién empezó el live ──
+        logger.info({ username: USERNAME }, "TikTok: detectado inicio de live");
+        stats = {};
+        warnedNoViewers = false;
+        applyViewers(info.viewers);
 
-      for (const [, guild] of client.guilds.cache) {
-        const channel = guild.channels.cache.find(
-          (c) =>
-            c.isTextBased() &&
-            (c.name === LIVE_CHANNEL_NAME ||
-              c.name.includes(LIVE_CHANNEL_NAME)),
-        ) as TextChannel | undefined;
-
-        if (!channel) {
-          logger.warn({ guild: guild.name }, "TikTok Live: canal #live no encontrado");
-          continue;
-        }
-
-        try {
-          const msg = await channel.send({
-            content: `@everyone 🔴 **¡Son Felino está en live!**`,
-            embeds: [buildLiveEmbed(info)],
-          });
-
-          // Guardar referencia del mensaje para editarlo después
-          await setSetting(KEY_MSG_ID, msg.id);
-          await setSetting(KEY_CHANNEL_ID, channel.id);
-          await setSetting(KEY_GUILD_ID, guild.id);
-
-          logger.info({ guild: guild.name, msgId: msg.id }, "TikTok Live: anuncio enviado");
-        } catch (err) {
-          logger.error({ err, guild: guild.name }, "TikTok Live: error al enviar anuncio");
-        }
+        await setSetting(KEY_IS_LIVE, "true");
+        await persistStats();
+        await announceLive();
+      } else {
+        // ── Live en curso: actualizar cifras ──
+        if (applyViewers(info.viewers)) await persistStats();
+        if (renderKey() !== lastRendered) await refreshLiveMessage();
       }
-    } else if (!info.isLive && wasLive) {
-      // ── Terminó el live ──
+      return;
+    }
+
+    if (wasLive) {
+      // ── Posible fin del live: se exigen varias lecturas seguidas sin live ──
+      misses += 1;
+      if (misses < MISSES_TO_END) return;
+
+      misses = 0;
       logger.info({ username: USERNAME }, "TikTok: live terminado");
-
-      await setSetting(KEY_IS_LIVE, "false");
-
-      const msgId     = await getSetting(KEY_MSG_ID);
-      const channelId = await getSetting(KEY_CHANNEL_ID);
-      const guildId   = await getSetting(KEY_GUILD_ID);
-
-      // Intentar obtener viewer count final
-      const finalInfo: TikTokLiveInfo = {
-        ...info,
-        avatarUrl: info.avatarUrl ?? lastAvatar,
-        nickname: info.nickname ?? lastNickname,
-      };
-
-      if (msgId && channelId && guildId) {
-        try {
-          const guild   = client.guilds.cache.get(guildId);
-          const channel = guild?.channels.cache.get(channelId) as TextChannel | undefined;
-          const msg     = await channel?.messages.fetch(msgId);
-
-          if (msg) {
-            await msg.edit({
-              content: `⚫ **El live de Son Felino ha terminado**`,
-              embeds: [buildEndedEmbed(finalInfo, liveStartedAt ?? new Date(Date.now() - 60_000))],
-            });
-            logger.info({ msgId }, "TikTok Live: mensaje de fin editado");
-          }
-        } catch (err) {
-          logger.error({ err }, "TikTok Live: error al editar mensaje de fin");
-        }
-      }
-
-      // Limpiar estado
-      liveStartedAt = null;
-      await deleteSetting(KEY_MSG_ID);
-      await deleteSetting(KEY_CHANNEL_ID);
-      await deleteSetting(KEY_GUILD_ID);
+      await finishLive();
+      isLiveNow = false;
     }
   };
 
-  // Primera comprobación al arrancar
-  check().catch((err) => logger.error({ err }, "TikTok Live: error en comprobación inicial"));
+  const loop = async () => {
+    try {
+      await check();
+    } catch (err) {
+      logger.error({ err }, "TikTok Live: error en la comprobación");
+    }
+    setTimeout(() => {
+      void loop();
+    }, isLiveNow ? LIVE_INTERVAL_MS : IDLE_INTERVAL_MS);
+  };
 
-  setInterval(() => {
-    check().catch((err) => logger.error({ err }, "TikTok Live: error en comprobación periódica"));
-  }, CHECK_INTERVAL_MS);
+  // Recuperar cifras guardadas (por si el bot se reinició en pleno live) y arrancar
+  loadStats()
+    .catch((err) => logger.error({ err }, "TikTok Live: no se pudieron cargar las cifras guardadas"))
+    .finally(() => {
+      void loop();
+    });
 }
