@@ -39,4 +39,6 @@ jobs:
         run: pnpm run typecheck
 
       - name: Build
+        env:
+          PORT: 3000
         run: pnpm run build
