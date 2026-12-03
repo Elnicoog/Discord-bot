@@ -1932,7 +1932,7 @@ export const commands: Command[] = [
   {
     data: new SlashCommandBuilder()
       .setName("probar-anuncio")
-      .setDescription("Publica un anuncio de prueba de TikTok en el canal de trasmisiones")
+      .setDescription("Publica un anuncio de prueba de TikTok en el canal configurado")
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
       .addStringOption((opt) =>
         opt
@@ -1955,21 +1955,20 @@ export const commands: Command[] = [
       }
 
       const tipo = interaction.options.getString("tipo", true) as "live" | "ended" | "video";
-      const channel = interaction.guild.channels.cache.find(
-        (c) => c.isTextBased() && c.name.includes("trasmisiones"),
-      ) as TextChannel | undefined;
+      const channel = interaction.guild.channels.cache.get("1438720227260108810");
+      const textChannel = channel?.isTextBased() ? (channel as TextChannel) : undefined;
 
-      if (!channel) {
+      if (!textChannel) {
         await interaction.reply({
-          content: "No encontré el canal de trasmisiones en este servidor.",
+          content: "No encontré el canal de anuncios TikTok configurado (1438720227260108810) en este servidor.",
           ephemeral: true,
         });
         return;
       }
 
-      await channel.send(tipo === "video" ? buildTestVideoMessage() : buildTestLiveMessage(tipo));
+      await textChannel.send(tipo === "video" ? buildTestVideoMessage() : buildTestLiveMessage(tipo));
       await interaction.reply({
-        content: `✅ Anuncio de prueba (${tipo}) publicado en <#${channel.id}>.`,
+        content: `✅ Anuncio de prueba (${tipo}) publicado en <#${textChannel.id}>.`,
         ephemeral: true,
       });
     },

@@ -16,7 +16,7 @@ const USERNAME = "sonfelino";
 const DISPLAY_NAME = "Son felino";
 const PROFILE_URL = `https://www.tiktok.com/@${USERNAME}`;
 const LIVE_URL = `${PROFILE_URL}/live`;
-const LIVE_CHANNEL_NAME = "trasmisiones";
+const ANNOUNCEMENT_CHANNEL_ID = "1438720227260108810";
 const IDLE_INTERVAL_MS = 60 * 1000; // sin live: revisa cada 1 minuto
 const LIVE_INTERVAL_MS = 30 * 1000; // en live: actualiza cada 30 segundos
 const MISSES_TO_END = 2; // lecturas seguidas "sin live" antes de dar el live por terminado
@@ -311,17 +311,12 @@ export function startTiktokLiveWatcher(client: Client): void {
 
   const announceLive = async () => {
     for (const [, guild] of client.guilds.cache) {
-      const channel = guild.channels.cache.find(
-        (c) => c.isTextBased() && (c.name === LIVE_CHANNEL_NAME || c.name.includes(LIVE_CHANNEL_NAME)),
-      ) as TextChannel | undefined;
-
-      if (!channel) {
-        logger.warn({ guild: guild.name }, "TikTok Live: canal de trasmisiones no encontrado");
-        continue;
-      }
+      const channel = guild.channels.cache.get(ANNOUNCEMENT_CHANNEL_ID);
+      if (!channel?.isTextBased()) continue;
+      const textChannel = channel as TextChannel;
 
       try {
-        const msg = await channel.send({
+        const msg = await textChannel.send({
           content: LIVE_CONTENT,
           embeds: [buildEmbed("live", lastAvatar, stats)],
           components: [buildButtonRow(true)],
@@ -332,7 +327,7 @@ export function startTiktokLiveWatcher(client: Client): void {
         await setSetting(KEY_CHANNEL_ID, channel.id);
         await setSetting(KEY_GUILD_ID, guild.id);
 
-        logger.info({ guild: guild.name, msgId: msg.id }, "TikTok Live: anuncio enviado");
+        logger.info({ guild: guild.name, channelId: ANNOUNCEMENT_CHANNEL_ID, msgId: msg.id }, "TikTok Live: anuncio enviado");
       } catch (err) {
         logger.error({ err, guild: guild.name }, "TikTok Live: error al enviar anuncio");
       }
