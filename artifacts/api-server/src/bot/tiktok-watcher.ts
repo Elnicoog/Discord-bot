@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
-const TRANSMISSIONS_CHANNEL = "「trasmisiones」🎬";
+const TIKTOK_ANNOUNCEMENT_CHANNEL_ID = "1438720227260108810";
 
 interface WatchedAccount {
   username: string;
@@ -169,23 +169,18 @@ export function startTiktokWatcher(client: Client): void {
     await saveLastVideoId(account.settingsKey, latestId);
 
     for (const [, guild] of client.guilds.cache) {
-      const channel = guild.channels.cache.find(
-        (c) => c.name === TRANSMISSIONS_CHANNEL && c.isTextBased(),
-      ) as TextChannel | undefined;
+      const channel = guild.channels.cache.get(TIKTOK_ANNOUNCEMENT_CHANNEL_ID);
+      if (!channel?.isTextBased()) continue;
+      const textChannel = channel as TextChannel;
 
-      if (!channel) {
-        logger.warn({ guild: guild.name }, "TikTok: canal de trasmisiones no encontrado");
-        continue;
-      }
-
-      await channel
+      await textChannel
         .send(account.buildMessage(latestId))
         .catch((err) =>
           logger.error({ err, guild: guild.name, username: account.username }, "TikTok: error al notificar"),
         );
 
       logger.info(
-        { guild: guild.name, videoId: latestId, username: account.username },
+        { guild: guild.name, channelId: TIKTOK_ANNOUNCEMENT_CHANNEL_ID, videoId: latestId, username: account.username },
         "TikTok: notificación enviada",
       );
     }
