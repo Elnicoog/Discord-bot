@@ -9,8 +9,12 @@ import {
   ComponentType,
   ChannelType,
   AttachmentBuilder,
+  PermissionFlagsBits,
+  TextChannel,
 } from "discord.js";
 import { logger } from "../lib/logger.js";
+import { buildTestLiveMessage } from "./tiktok-live-watcher.js";
+import { buildTestVideoMessage } from "./tiktok-watcher.js";
 import {
   playSlots,
   createDeck,
@@ -1922,6 +1926,52 @@ export const commands: Command[] = [
           ],
         });
       }
+    },
+  },
+  // ───── Pruebas de anuncios de TikTok (solo administradores) ─────
+  {
+    data: new SlashCommandBuilder()
+      .setName("probar-anuncio")
+      .setDescription("Publica un anuncio de prueba de TikTok en el canal de trasmisiones")
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addStringOption((opt) =>
+        opt
+          .setName("tipo")
+          .setDescription("Qué anuncio probar")
+          .setRequired(true)
+          .addChoices(
+            { name: "🔴 Live en vivo", value: "live" },
+            { name: "⚫ Live finalizado", value: "ended" },
+            { name: "🎬 Video nuevo", value: "video" },
+          ),
+      ) as SlashCommandBuilder,
+    async execute(interaction) {
+      if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+        await interaction.reply({
+          content: "Este comando es solo para administradores del servidor.",
+          ephemeral: true,
+        });
+        return;
+      }
+
+      const tipo = interaction.options.getString("tipo", true) as "live" | "ended" | "video";
+      const channel = interaction.guild.channels.cache.find(
+        (c) => c.isTextBased() && c.name.includes("trasmisiones"),
+      ) as TextChannel | undefined;
+
+      if (!channel) {
+        await interaction.reply({
+          content: "No encontré el canal de trasmisiones en este servidor.",
+          ephemeral: true,
+        });
+        return;
+      }
+
+      await channel.send(tipo === "video" ? buildTestVideoMessage() : buildTestLiveMessage(tipo));
+      await interaction.reply({
+        content: `✅ Anuncio de prueba (${tipo}) publicado en <#${channel.id}>.`,
+        ephemeral: true,
+      });
     },
   },
   ...socialCommands,
