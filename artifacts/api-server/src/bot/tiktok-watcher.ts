@@ -26,9 +26,10 @@ function videoUrl(username: string, videoId: string): string {
   return `https://www.tiktok.com/@${username}/video/${videoId}`;
 }
 
-function buildSonFelinoVideoMessage(videoId: string): MessageCreateOptions {
-  const url = videoUrl("sonfelino", videoId);
-
+function buildSonFelinoVideoMessage(
+  url: string,
+  content = "@everyone 🎬 Son felino subió un video nuevo a TikTok",
+): MessageCreateOptions {
   const embed = new EmbedBuilder()
     .setColor(0xfe2c55)
     .setTitle("🎬 Nuevo video de Son felino")
@@ -45,10 +46,21 @@ function buildSonFelinoVideoMessage(videoId: string): MessageCreateOptions {
   );
 
   return {
-    content: "@everyone 🎬 Son felino subió un video nuevo a TikTok",
+    content,
     embeds: [embed],
     components: [row],
   };
+}
+
+/**
+ * Aviso de video de prueba (sin @everyone) que apunta al perfil, para ver el
+ * diseño en Discord. Lo usa el comando /probar-anuncio.
+ */
+export function buildTestVideoMessage(): MessageCreateOptions {
+  return buildSonFelinoVideoMessage(
+    "https://www.tiktok.com/@sonfelino",
+    "🧪 PRUEBA — así se verá el aviso cuando Son felino suba un video (sin mención)",
+  );
 }
 
 const ACCOUNTS: WatchedAccount[] = [
@@ -63,7 +75,7 @@ const ACCOUNTS: WatchedAccount[] = [
   {
     username: "sonfelino",
     settingsKey: "tiktok_last_video_id_sonfelino",
-    buildMessage: buildSonFelinoVideoMessage,
+    buildMessage: (videoId) => buildSonFelinoVideoMessage(videoUrl("sonfelino", videoId)),
   },
 ];
 

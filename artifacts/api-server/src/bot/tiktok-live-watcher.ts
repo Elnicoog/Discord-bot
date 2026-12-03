@@ -239,6 +239,21 @@ function buildButtonRow(live: boolean) {
   );
 }
 
+/**
+ * Anuncio de prueba (sin @everyone) con cifras de ejemplo, para ver el diseño
+ * en Discord sin esperar a un live real. Lo usa el comando /probar-anuncio.
+ */
+export function buildTestLiveMessage(state: "live" | "ended") {
+  const live = state === "live";
+  return {
+    content: live
+      ? "🧪 PRUEBA — así se verá el anuncio cuando Son felino prenda un live (sin mención)"
+      : "🧪 PRUEBA — así se verá el anuncio cuando termine el live",
+    embeds: [buildEmbed(state, undefined, { peak: 6, total: 91 })],
+    components: [buildButtonRow(live)],
+  };
+}
+
 async function fetchTrackedMessage(client: Client): Promise<Message | null> {
   const [msgId, channelId, guildId] = await Promise.all([
     getSetting(KEY_MSG_ID),
