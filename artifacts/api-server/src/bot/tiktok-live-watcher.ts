@@ -351,23 +351,36 @@ export function startTiktokLiveWatcher(client: Client): void {
   };
 
   const finishLive = async () => {
-    await setSetting(KEY_IS_LIVE, "false");
-
     const msg = await fetchTrackedMessage(client);
+    let edited = false;
+
     if (msg) {
       try {
+        // El aviso de inicio y el aviso de cierre son el mismo mensaje.
         await msg.edit({
           content: ENDED_CONTENT,
           embeds: [buildEmbed("ended", lastAvatar, stats)],
           components: [buildButtonRow(false)],
         });
-        logger.info({ msgId: msg.id }, "TikTok Live: mensaje de fin editado");
+        edited = true;
+        logger.info({ msgId: msg.id }, "TikTok Live: mensaje original editado al finalizar");
       } catch (err) {
-        logger.error({ err }, "TikTok Live: error al editar mensaje de fin");
+        logger.error({ err, msgId: msg.id }, "TikTok Live: error al editar mensaje de fin; se reintentará");
       }
+    } else {
+      logger.warn("TikTok Live: no se encontró el mensaje original; se conservará la referencia para reintentar");
     }
 
-    // Limpiar estado
+    // No perder la referencia si Discord tuvo un error temporal o el bot se
+    // reinició: el siguiente ciclo debe volver a editar el mismo mensaje.
+    if (!edited) {
+      await setSetting(KEY_IS_LIVE, "true");
+      return;
+    }
+
+    await setSetting(KEY_IS_LIVE, "false");
+
+    // Limpiar estado únicamente después de confirmar la edición.
     await Promise.all([
       deleteSetting(KEY_MSG_ID),
       deleteSetting(KEY_CHANNEL_ID),
